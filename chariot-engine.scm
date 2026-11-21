@@ -19,7 +19,7 @@
 
 (define module (read))
 
-(define output-conf (cond [(assq 'output module) => cdr] [else '()]))
+(define output-conf (read))
 
 (define vector-size 200) ;; For gosh
 
@@ -38,41 +38,35 @@
    (map (lambda (d) (let ([head (append (car d) module)])
                      (cons head (get-notes (cdr d) head)))) data)))
 
- (let again [[command (read)] [oport (current-output-port)]]
+ (let again [[command (read)]]
   (case (car command)
    [[play]
-    (let* [[start-frm (cadr command)]
-           [len (caddr command)]
-           [file (cadddr command)]
-           [audio-stream
-            (merge-channels
-             (map (lambda (c) (render-channel c start-frm)) channels)
-             (map (lambda (c) (cdr (assq 'volume (car c)))) channels))]]
-     (write-bytevector
-      (codec
-       (list->vector
-        (stream->list
-         (stream-take (stream-drop audio-stream start-frm) len))))
-      oport))
-    (again (read) oport)]
+    (let loop [[audio-stream
+                (stream-drop
+                 (merge-channels
+                  (map (lambda (c) (render-channel c (cadr command))) channels)
+                  (map (lambda (c) (cdr (assq 'volume (car c)))) channels)) (cadr command))]
+               [remain-samples (caddr command)]]
+     (if (< remain-samples vector-size)
+      (write-bytevector (codec (list->vector (stream->list remain-samples audio-stream))) (output-port))
+      (begin
+       (write-bytevector (codec (list->vector (stream->list vector-size audio-stream))) (output-port))
+       (loop (stream-drop audio-stream vector-size) (- remain-samples vector-size)))))
+     (again (read))]
    [[play-all]
     (let loop [[audio-stream
                 (merge-channels
                  (map (lambda (c) (render-channel c 0)) channels)
                  (map (lambda (c) (cdr (assq 'volume (car c)))) channels))]]
      (define chunk (list->vector (stream->list vector-size audio-stream)))
-     (write-bytevector (codec chunk) oport)
+     (write-bytevector (codec chunk) (output-port))
      (if (= (vector-length chunk) vector-size)
       (loop (stream-drop audio-stream vector-size))))
-    (again (read) oport)]
+    (again (read))]
    [[tmp-set]
     (let [[p (assq (cadr command) module)]]
      (if p
       (set-cdr! p (caddr command))
       (set! module (cons (cons (cadr command) (caddr command)) module))))
-    (again (read) oport)]
-   [[output-file-set]
-    (let [[p (cadr command)]]
-     (close-port oport)
-     (again (read) (open-binary-output-file p)))]
+    (again (read))]
    [[exit] 0])))

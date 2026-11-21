@@ -1,3 +1,4 @@
-(output-file-set "a.out")
+((sample-rate . 22050))
 (play-all)
+;(play 0 110250)
 (exit)

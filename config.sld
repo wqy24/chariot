@@ -17,9 +17,21 @@
 
 (define-library (chariot config)
  (import (only (scheme base) define make-parameter))
- (export sample-rate byte-depth big-endian signed)
+ (export sample-rate byte-depth big-endian signed output-port)
  (begin
   (define sample-rate (make-parameter 44100))
   (define byte-depth (make-parameter 2))
   (define big-endian (make-parameter #f))
-  (define signed (make-parameter #t))))
+  (define signed (make-parameter #t)))
+ (cond-expand
+  [(library (rnrs io ports))
+   (import (rnrs io ports))
+   (begin
+    (define output-port (make-parameter (standard-output-port))))]
+  [posix
+   (import (only (scheme file) open-binary-output-file))
+   (begin
+    (define output-port (make-parameter (open-binary-output-file "/dev/stdout"))))]
+  [else
+   (begin
+    (define output-port (make-parameter #f)))]))
