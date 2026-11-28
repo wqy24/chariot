@@ -16,10 +16,16 @@
  |#
 
 (define-library (chariot inst-utils)
- (import (scheme base) (wqy24 vlws))
- (export with-default index)
+ (import (scheme base) (wqy24 vlws) (wqy24 math))
+ (export with-default index phase1)
  (begin
   (define (with-default s d)
    (stream-map (lambda (i) (if (procedure? i) d i)) s))
 
-  (define index (stream-from 0))))
+  (define index (stream-from 0))
+
+  (define (phase1 freq sr)
+   (stream-scan
+    (lambda (pp f)
+     (fmod (+ pp (/ f sr)) 1))
+    0 (with-default freq 0)))))

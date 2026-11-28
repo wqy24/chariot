@@ -34,4 +34,4 @@
     (define output-port (make-parameter (open-binary-output-file "/dev/stdout"))))]
   [else
    (begin
-    (define output-port (make-parameter #f)))]))
+    (define output-port (make-parameter (current-output-port))))]))

@@ -1,4 +1,4 @@
-((sample-rate . 22050))
+((sample-rate . 44100))
 (play-all)
 ;(play 0 110250)
 (exit)

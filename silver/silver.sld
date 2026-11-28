@@ -23,15 +23,13 @@
    (values '(freq)
     (lambda (name flags sr hint)
      (let [[inst (cdr (assq name config))]
-           [freq (cdr (assq 'freq flags))]]
+           [phases (phase1 (cdr (assq 'freq flags)) sr)]]
       (stream-map
-       (lambda (f i)
-        (if (< i hint)
-         0
-         (apply +
-          (map
-           (lambda (x fmult)
-            (let [[a (car x)] [ph (cdr x)]]
-             (* a (cos (+ ph (* 2 (acos -1) fmult (/ f sr) i))))))
-           inst (iota (length inst) 1 1)))))
-       (with-default freq 0) index)))))))
+       (lambda (p)
+        (apply +
+         (map
+          (lambda (x fmult)
+           (let [[a (car x)] [ph (cdr x)]]
+            (* a (cos (+ ph (* 2 (acos -1) fmult p))))))
+          inst (iota (length inst) 1 1))))
+       phases)))))))

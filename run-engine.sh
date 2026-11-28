@@ -19,3 +19,4 @@
  cat example.chm commands | gosh -r 7 -I . -I .. -I ./silver/ chariot-engine.scm > a.out
 # cat example.chm commands | chibi-scheme -B#t -I . -I .. -I ./silver/ -I ./wqy24/ chariot-engine.scm > a.out
 # cat example.chm commands | ypsilon -7 --sitelib=. --sitelib=.. --sitelib=./silver/  chariot-engine.scm > a.out
+# export LOKO_LIBRARY_PATH=$PWD:$PWD/..:$PWD/silver/; cat example.chm commands | ./chariot-engine > a.out
