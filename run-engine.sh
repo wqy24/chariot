@@ -16,7 +16,7 @@
 # along with CHARIOT. If not, see <https://www.gnu.org/licenses/>.
 
 
- cat example.chm commands | gosh -r 7 -I . -I .. -I ./silver/ chariot-engine.scm > a.out
-# cat example.chm commands | chibi-scheme -B#t -I . -I .. -I ./silver/ -I ./wqy24/ chariot-engine.scm > a.out
-# cat example.chm commands | ypsilon -7 --sitelib=. --sitelib=.. --sitelib=./silver/  chariot-engine.scm > a.out
-# export LOKO_LIBRARY_PATH=$PWD:$PWD/..:$PWD/silver/; cat example.chm commands | ./chariot-engine > a.out
+ cat example.chariot commands | gosh -r 7 -I . -I .. -I ./silver/ chariot-engine.scm > a.out
+# cat example.chariot commands | chibi-scheme -B#t -I . -I .. -I ./silver/ -I ./wqy24/ chariot-engine.scm > a.out
+# cat example.chariot commands | ypsilon -7 --sitelib=. --sitelib=.. --sitelib=./silver/  chariot-engine.scm > a.out
+# export LOKO_LIBRARY_PATH=$PWD:$PWD/..:$PWD/silver/; cat example.chariot commands | ./chariot-engine > a.out # run make before running this line
