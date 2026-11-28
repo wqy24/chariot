@@ -21,8 +21,6 @@
 
 (define output-conf (read))
 
-(define vector-size 200) ;; For gosh
-
 (define-syntax init-param
  (syntax-rules ()
   [(_ conf [item ...] body ...)
@@ -41,27 +39,21 @@
  (let again [[command (read)]]
   (case (car command)
    [[play]
-    (let loop [[audio-stream
-                (stream-drop
-                 (merge-channels
-                  (map (lambda (c) (render-channel c (cadr command))) channels)
-                  (map (lambda (c) (cdr (assq 'volume (car c)))) channels)) (cadr command))]
-               [remain-samples (caddr command)]]
-     (if (< remain-samples vector-size)
-      (write-bytevector (codec (list->vector (stream->list remain-samples audio-stream))) (output-port))
-      (begin
-       (write-bytevector (codec (list->vector (stream->list vector-size audio-stream))) (output-port))
-       (loop (stream-drop audio-stream vector-size) (- remain-samples vector-size)))))
-     (again (read))]
+    (let* [[audio-stream
+            (stream-drop
+             (merge-channels
+              (map (lambda (c) (render-channel c (cadr command))) channels)
+              (map (lambda (c) (cdr (assq 'volume (car c)))) channels)) (cadr command))]
+           [encoded-stream (codec (stream-take audio-stream (caddr command)))]]
+     (stream-foreach (lambda (byte) (write-u8 byte (output-port))) encoded-stream))
+    (again (read))]
    [[play-all]
-    (let loop [[audio-stream
-                (merge-channels
-                 (map (lambda (c) (render-channel c 0)) channels)
-                 (map (lambda (c) (cdr (assq 'volume (car c)))) channels))]]
-     (define chunk (list->vector (stream->list vector-size audio-stream)))
-     (write-bytevector (codec chunk) (output-port))
-     (if (= (vector-length chunk) vector-size)
-      (loop (stream-drop audio-stream vector-size))))
+    (let* [[audio-stream
+            (merge-channels
+             (map (lambda (c) (render-channel c 0)) channels)
+             (map (lambda (c) (cdr (assq 'volume (car c)))) channels))]
+           [encoded-stream (codec audio-stream)]]
+     (stream-foreach (lambda (byte) (write-u8 byte (output-port))) encoded-stream))
     (again (read))]
    [[tmp-set]
     (let [[p (assq (cadr command) module)]]
