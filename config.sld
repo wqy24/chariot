@@ -33,5 +33,6 @@
    (begin
     (define output-port (make-parameter (open-binary-output-file "/dev/stdout"))))]
   [else
+   (import (only (scheme base) current-output-port))
    (begin
     (define output-port (make-parameter (current-output-port))))]))
