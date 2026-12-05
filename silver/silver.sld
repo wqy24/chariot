@@ -16,7 +16,7 @@
  |#
 
 (define-library (silver)
- (import (scheme base) (wqy24 vlws) (only (srfi 1) iota) (scheme inexact) (chariot inst-utils))
+ (import (scheme base) (srfi 158) (only (srfi 1) iota) (scheme inexact) (chariot inst-utils))
  (export renderer)
  (begin
   (define (renderer config)
@@ -24,7 +24,7 @@
     (lambda (name flags sr hint)
      (let [[inst (cdr (assq name config))]
            [phases (phase1 (cdr (assq 'freq flags)) sr)]]
-      (stream-map
+      (gmap
        (lambda (p)
         (apply +
          (map

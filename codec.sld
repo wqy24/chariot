@@ -16,7 +16,7 @@
  |#
 
 (define-library (chariot codec)
- (import (scheme base) (wqy24 vlws) (chariot config) (scheme write) (srfi 133))
+ (import (scheme base) (srfi 158) (chariot config) (scheme write) (srfi 133))
  (export codec)
  (begin
   (define (scale byte-depth data)
@@ -35,21 +35,13 @@
       (cons (remainder udata 256) res)
       (- rbdepth 1)))))
 
-  (define (concat data)
-   (if (stream-null? data)
-    stream-null
-    (let [[ad (stream-car data)]]
-     (if (null? ad)
-      (concat (stream-cdr data))
-      (stream-cons (car ad) (concat (stream-cons (cdr ad) (stream-cdr data))))))))
-
   (define (codec data)
    (unless (integer? (byte-depth)) (error "Byte depth must be integer" (byte-depth)))
    (unless (positive? (byte-depth)) (error "Byte depth must be positive" (byte-depth)))
-   (concat
-    (stream-map
+   (gflatten
+    (gmap
      (lambda (d)
       (explode (byte-depth) (big-endian)
-      (let [[sd (scale (byte-depth) (cond [(< d -1) -1] [(> d 1) 1] [else d]))]]
+       (let [[sd (scale (byte-depth) (cond [(< d -1) -1] [(> d 1) 1] [else d]))]]
         (if (signed) sd (unsign (byte-depth) sd)))))
-    data)))))
+     data)))))

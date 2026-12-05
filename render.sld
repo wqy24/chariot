@@ -16,7 +16,7 @@
  |#
 
 (define-library (chariot render)
- (import (scheme eval) (scheme base) (chariot read) (chariot config) (wqy24 vlws) (only (srfi 1) cons* fold) (wqy24 debug))
+ (import (scheme eval) (scheme base) (srfi 158) (chariot read) (chariot config) (only (srfi 1) cons* fold) (wqy24 debug))
  (export render-channel merge-channels)
  (begin
   (define (render-channel channel hint)
@@ -42,8 +42,8 @@
        fresh-channel (cdr m)))]
     [else fresh-channel]))
 
-  (define (merge-channels notes vols)
+  (define (merge-channels chns vols)
    (when (> (fold + 0 vols) 1)
     (error "Sum of vols more than 1" vols))
-   (apply stream-map +
-    (map (lambda (n v) (stream-map (lambda (x) (* x v)) n)) notes vols)))))
+   (apply gmap +
+    (map (lambda (n v) (gmap (lambda (x) (* x v)) n)) chns vols)))))

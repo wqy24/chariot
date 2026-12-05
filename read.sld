@@ -16,7 +16,7 @@
  |#
 
 (define-library (chariot read)
- (import (scheme base) (scheme read) (wqy24 assert) (wqy24 debug) (chariot config) (chariot fool) (chariot curves) (wqy24 vlws) (srfi 132) (only (srfi 1) cons*) (srfi 133))
+ (import (scheme base) (scheme read) (srfi 158) (srfi 127) (wqy24 assert) (wqy24 debug) (chariot config) (chariot fool) (chariot curves) (srfi 132) (only (srfi 1) cons*) (srfi 133))
  (export get-curve get-head get-notes)
  (begin
   (define-record-type curve-record-record
@@ -44,26 +44,48 @@
    (append head1 head2))
 
   (define (get-notes ticks head)
-   (define frames/tick (truncate (/ (sample-rate) (cdr (assq 'tempo head)))))
-   (let next-tick [[cticks ticks]]
-    (if (null? cticks)
-     stream-null
-     (let [[curr-tick (car cticks)]]
-      (let next-frame [[frames 0] [notes (list-sort (lambda (a b) (<= (car a) (car b))) curr-tick)]]
-       (if (>= frames frames/tick)
-        (next-tick (cdr cticks))
-        (let [[result (if (or (not (pair? notes)) (< frames (* frames/tick (caar notes)))) #f (car notes))]]
-         (stream-cons result (next-frame (+ frames 1) (if result (cdr notes) notes))))))))))
+   (define step (/ (cdr (assq 'tempo head)) (sample-rate)))
+   (define remaining-ticks ticks)
+   (define current-notes '())
+   (define have-tick? #f)
+   (define cstep 0)
+   (define (load-tick!)
+    (if (null? remaining-ticks)
+     #f
+     (begin
+      (set! current-notes (list-sort (lambda (a b) (<= (car a) (car b))) (car remaining-ticks)))
+      (set! remaining-ticks (cdr remaining-ticks))
+      (set! have-tick? #t)
+      #t)))
+   (when (> step 1) (error "Too fast (tempo larger than sample rate)" (cdr (assq 'tempo head))))
+   (generator->lseq
+    (lambda ()
+     (unless have-tick? (load-tick!))
+     (if (not have-tick?)
+      (eof-object)
+      (let [[result
+             (if (and (pair? current-notes) (>= cstep (caar current-notes)))
+              (let [[event (car current-notes)]]
+               (set! current-notes (cdr current-notes))
+               event)
+              #f)]]
+       (let [[next-step (+ cstep step)]]
+        (if (>= next-step 1)
+         (begin
+          (set! cstep (- next-step 1))
+          (set! have-tick? #f))
+         (set! cstep next-step)))
+       result)))))
 
-  (define (curve-length name notes) ; in frames
-   (assert notes stream-car "Notes should starts with a note start")
-   (let loop [[len 1] [nnotes (stream-cdr notes)]]
+  (define (curve-length name notes)
+   (assert notes pair? "Notes should starts with a note start")
+   (let loop [[len 1] [nnotes (lseq-cdr notes)]]
     (cond
-     [(stream-null? nnotes) len]
-     [(not (stream-car nnotes)) (loop (+ len 1) (stream-cdr nnotes))]
-     [(and (eq? name 'freq) (cadr (stream-car nnotes))) len]
-     [(assv name (cddr (stream-car nnotes))) len]
-     [else (loop (+ len 1) (stream-cdr nnotes))])))
+     [(null? nnotes) len]
+     [(not (lseq-car nnotes)) (loop (+ len 1) (lseq-cdr nnotes))]
+     [(and (eq? name 'freq) (cadr (lseq-car nnotes))) len]
+     [(assv name (cddr (lseq-car nnotes))) len]
+     [else (loop (+ len 1) (lseq-cdr nnotes))])))
 
   (define (expt-proc higher lower v)
    (* lower (expt (/ higher lower) v)))
@@ -72,10 +94,10 @@
    (+ lower (* (- higher lower) v)))
 
   (define (points->curve pts len proc higher lower)
-   (assert pts (lambda (p) (<= (length pts) 6)) "Too many control points")
+   (assert pts (lambda (p) (<= (length p) 6)) "Too many control points")
    (let loop [[apps (- 6 (length pts))] [p pts]]
     (if (zero? apps)
-     (stream-map (lambda (v) (proc higher lower v))
+     (gmap (lambda (v) (proc higher lower v))
       (apply bezier len p))
      (loop (- apps 1) (cons* (car p) (cadr p) (cdr p))))))
 
@@ -86,60 +108,69 @@
       (cons rlen c-lens)
       (let [[clen (truncate (/ len (repeats record)))]]
        (loop (cons clen c-lens) (- rlen clen) (- c-rep 1))))))
-   (let loop [[lens lens]
-              [curver curve1]
-              [c-curve #f]]
-    (cond
-     [(not c-curve)
-      (if (pair? lens)
-       (let*-values [[[v1 v2]
-                      (values (value1 record) (value2 record))]
-                     [[higher lower]
-                      (if (> v1 v2)
-                       (values v1 v2)
-                       (values v2 v1))]]
-        (loop
-         (cdr lens)
-         curver
-         (points->curve (curver record) (car lens) (processor record) higher lower)))
-       stream-null)]
-     [(stream-null? c-curve)
-      (loop
-       lens
-       (if (eq? curver curve1)
-        curve2 curve1)
-       #f)]
-     [else
-      (stream-cons (stream-car c-curve) (loop lens curver (stream-cdr c-curve)))])))
+   (let*-values [[[v1 v2] (values (value1 record) (value2 record))]
+                 [[higher lower] (if (> v1 v2) (values v1 v2) (values v2 v1))]]
+    (let [[remaining lens] [curver curve1] [current (generator)]]
+     (define (next)
+      (let [[value (current)]]
+       (if (not (eof-object? value))
+        value
+        (if (null? remaining)
+         (eof-object)
+         (let [[segment (points->curve (curver record) (car remaining) (processor record) higher lower)]]
+          (set! remaining (cdr remaining))
+          (set! curver (if (eq? curver curve1) curve2 curve1))
+          (set! current segment)
+          (next))))))
+     next)))
 
   (define (curve desc proc len)
    (curve-record->curve (get-curve-record desc proc) len))
 
   (define (get-curve name notes head)
-   (let loop [[c-notes notes] [c-curve stream-null]]
-    (cond
-     [(stream-null? c-notes) stream-null]
-     [(stream-pair? c-curve) (stream-cons (stream-car c-curve) (loop (stream-cdr c-notes) (stream-cdr c-curve)))]
-     [(not (stream-car c-notes)) (stream-cons (lambda ? ?) (loop (stream-cdr c-notes) c-curve))]
-     [(eq? name 'freq)
-      (loop
-       c-notes
-       (let [[tone (cadr (stream-car c-notes))]]
+   (define cnotes notes)
+   (define c-curve #f)
+   (define scales (cdr (assq 'scales head)))
+   (define (start-curve event)
+    (if (eq? name 'freq)
+     (let [[len (curve-length name cnotes)]
+           [tone (cadr event)]]
+      (cond
+       [(vector? tone) (constant-line len (notevector->freq tone scales))]
+       [(pair? tone)
+        (curve
+         (map (lambda (x) (if (vector? x) (notevector->freq x scales) x)) tone)
+         expt-proc
+         len)]
+       [else (generator 0)]))
+     (let [[flagpair (assv name (cddr event))]]
+      (and flagpair
+       (let [[len (curve-length name cnotes)]
+             [flagval (cdr flagpair)]]
         (cond
-         [(vector? tone) (constant-line (curve-length 'freq c-notes) (notevector->freq tone (cdr (assq 'scales head))))]
-         [(pair? tone)
-          (curve
-           (map (lambda (x) (if (vector? x) (notevector->freq x (cdr (assq 'scales head))) x)) tone)
-           expt-proc
-           (curve-length 'freq c-notes))]
-         [else (stream 0)])))]
+         [(pair? flagval) (curve flagval linear-proc len)]
+         [(number? flagval) (constant-line len flagval)]
+         [else (generator flagval)]))))))
+   (define (g)
+    (cond
+     [(null? cnotes) (eof-object)]
+     [c-curve
+      (let [[value (c-curve)]]
+       (if (eof-object? value)
+        (begin (set! c-curve #f) (g))
+        (begin
+         (set! cnotes (lseq-cdr cnotes))
+         value)))]
      [else
-      (let [[flagpair (assv name (cddr (stream-car c-notes)))]]
-       (if flagpair
-        (loop
-         c-notes
-         (cond
-          [(pair? (cdr flagpair)) (curve (cdr flagpair) linear-proc (curve-length (car flagpair) c-notes))]
-          [(number? (cdr flagpair)) (constant-line (curve-length (car flagpair) c-notes) (cdr flagpair))]
-          [else (stream (cdr flagpair))]))
-        (stream-cons (lambda ? ?) (loop (stream-cdr c-notes) c-curve))))])))))
+      (let [[event (lseq-car cnotes)]]
+       (if event
+        (let [[next-curve (start-curve event)]]
+         (if next-curve
+          (begin (set! c-curve next-curve) (g))
+          (begin
+           (set! cnotes (lseq-cdr cnotes))
+           (lambda args #f))))
+        (begin
+         (set! cnotes (lseq-cdr cnotes))
+         (lambda args #f))))]))
+   g)))

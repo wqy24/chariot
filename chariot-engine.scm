@@ -15,7 +15,7 @@
  | along with CHARIOT. If not, see <https://www.gnu.org/licenses/>.
  |#
 
-(import (scheme base) (scheme cxr) (scheme read) (wqy24 vlws) (chariot config) (chariot read) (chariot render) (chariot codec) (wqy24 debug) (scheme file) (srfi 133))
+(import (scheme base) (scheme cxr) (scheme read) (srfi 158) (chariot config) (chariot read) (chariot render) (chariot codec) (wqy24 debug) (scheme file) (srfi 133))
 
 (define module (read))
 
@@ -39,21 +39,21 @@
  (let again [[command (read)]]
   (case (car command)
    [[play]
-    (let* [[audio-stream
-            (stream-drop
+    (let* [[audio-generator
+            (gdrop
              (merge-channels
               (map (lambda (c) (render-channel c (cadr command))) channels)
               (map (lambda (c) (cdr (assq 'volume (car c)))) channels)) (cadr command))]
-           [encoded-stream (codec (stream-take audio-stream (caddr command)))]]
-     (stream-foreach (lambda (byte) (write-u8 byte (output-port))) encoded-stream))
+           [encoded-generator (codec (gtake audio-generator (caddr command)))]]
+     (generator-for-each (lambda (byte) (write-u8 byte (output-port))) encoded-generator))
     (again (read))]
    [[play-all]
-    (let* [[audio-stream
+    (let* [[audio-generator
             (merge-channels
              (map (lambda (c) (render-channel c 0)) channels)
              (map (lambda (c) (cdr (assq 'volume (car c)))) channels))]
-           [encoded-stream (codec audio-stream)]]
-     (stream-foreach (lambda (byte) (write-u8 byte (output-port))) encoded-stream))
+           [encoded-generator (codec audio-generator)]]
+     (generator-for-each (lambda (byte) (write-u8 byte (output-port))) encoded-generator))
     (again (read))]
    [[tmp-set]
     (let [[p (assq (cadr command) module)]]

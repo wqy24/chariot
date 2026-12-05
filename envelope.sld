@@ -16,11 +16,11 @@
  |#
 
 (define-library (chariot envelope)
- (import (scheme base) (wqy24 vlws) (wqy24 debug) (chariot inst-utils))
+ (import (scheme base) (srfi 158) (wqy24 debug) (chariot inst-utils))
  (export (rename envelope apply))
  (begin
   (define (envelope svol sdata)
-   (stream-map
+   (gmap
     (lambda (data vol)
      (* data (expt 10 (if (positive? vol) 0 vol))))
     sdata (with-default svol 0)))))
